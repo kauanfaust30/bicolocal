@@ -15,6 +15,8 @@ class Pedido {
     required this.valorCentavos,
     this.estado = EstadoPedido.aberto,
     this.prestadorEscolhidoUid,
+    this.valorAcordadoCentavos,
+    this.totalCandidaturas = 0,
   });
 
   final String id;
@@ -27,9 +29,23 @@ class Pedido {
   final String local;
   final DateTime dataDesejada;
   final DateTime validadeAte;
+
+  /// Valor original, publicado pelo contratante (003 FR-008).
   final int valorCentavos;
   final EstadoPedido estado;
   final String? prestadorEscolhidoUid;
+
+  /// Valor acordado no aceite: o da contraproposta aceita ou o original.
+  /// Null enquanto aberto e em pedidos aceitos antes da 003.
+  final int? valorAcordadoCentavos;
+
+  /// Candidaturas recebidas; a partir da primeira, o valor trava (003 FR-021).
+  final int totalCandidaturas;
+
+  int get valorVigenteCentavos => valorAcordadoCentavos ?? valorCentavos;
+
+  bool get valorTravado =>
+      estado != EstadoPedido.aberto || totalCandidaturas > 0;
 
   Pedido copyWith({
     String? titulo,
@@ -43,6 +59,8 @@ class Pedido {
     int? valorCentavos,
     EstadoPedido? estado,
     String? prestadorEscolhidoUid,
+    int? valorAcordadoCentavos,
+    int? totalCandidaturas,
   }) => Pedido(
     id: id,
     contratanteUid: contratanteUid,
@@ -57,5 +75,7 @@ class Pedido {
     valorCentavos: valorCentavos ?? this.valorCentavos,
     estado: estado ?? this.estado,
     prestadorEscolhidoUid: prestadorEscolhidoUid ?? this.prestadorEscolhidoUid,
+    valorAcordadoCentavos: valorAcordadoCentavos ?? this.valorAcordadoCentavos,
+    totalCandidaturas: totalCandidaturas ?? this.totalCandidaturas,
   );
 }

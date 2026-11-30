@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/registro_falha.dart';
 import '../../conta/domain/contact_access_policy.dart';
 import '../../conta/domain/conta.dart';
+import '../../pedidos/domain/data_civil.dart';
 import '../../pedidos/domain/pedido.dart';
 import '../../pedidos/domain/pedido_permissions.dart';
 import '../../perfil/domain/foto_perfil.dart';
@@ -57,12 +58,40 @@ class CandidaturaController extends ChangeNotifier {
     }
   }
 
-  Future<void> candidatar({
+  /// Erro do campo de contraproposta vindo do envio (003 FR-004).
+  String? erroCampoProposta;
+
+  void limparMensagens() {
+    if (erro == null && mensagem == null && erroCampoProposta == null) return;
+    erro = null;
+    mensagem = null;
+    erroCampoProposta = null;
+    notifyListeners();
+  }
+
+  /// Se o prestador já tem candidatura neste pedido (tela Candidatar-se).
+  Future<bool> jaCandidatou({
     required Pedido pedido,
     required Conta prestador,
+  }) async =>
+      await _repository.buscar(
+        pedidoId: pedido.id,
+        prestadorUid: prestador.uid,
+      ) !=
+      null;
+
+  /// Envia a candidatura, com contraproposta opcional (003 US1). Devolve
+  /// `true` se gravou; senão, [erro], [erroCampoProposta] ou [mensagem]
+  /// (já candidatado) explicam o motivo. Ignora toques enquanto envia.
+  Future<bool> candidatar({
+    required Pedido pedido,
+    required Conta prestador,
+    int? contrapropostaCentavos,
   }) async {
+    if (executando) return false;
     executando = true;
     erro = null;
+    erroCampoProposta = null;
     mensagem = null;
     notifyListeners();
     try {
@@ -71,18 +100,23 @@ class CandidaturaController extends ChangeNotifier {
         prestador: prestador,
         agoraUtc: DateTime.now().toUtc(),
         foto: await _fotoPropria(),
+        contrapropostaCentavos: contrapropostaCentavos,
       );
-      mensagem = 'Candidatura enviada.';
+      return true;
     } on CandidaturaDuplicadaErro {
       mensagem = 'Você já se candidatou a este pedido.';
+    } on ContrapropostaInvalidaErro catch (falha) {
+      erroCampoProposta = falha.mensagem;
     } on CandidaturaPermissaoErro catch (falha) {
       erro = falha.mensagem;
-    } catch (_) {
+    } catch (falha) {
+      registrarFalha('Falha ao enviar candidatura', falha);
       erro = 'Não foi possível enviar a candidatura. Tente novamente.';
     } finally {
       executando = false;
       notifyListeners();
     }
+    return false;
   }
 
   Future<void> carregar({
@@ -91,6 +125,9 @@ class CandidaturaController extends ChangeNotifier {
   }) async {
     carregando = true;
     erro = null;
+    erroAcao = null;
+    mensagem = null;
+    pedidoAceito = null;
     notifyListeners();
     try {
       candidaturas = await _service.listar(
@@ -119,46 +156,138 @@ class CandidaturaController extends ChangeNotifier {
     }
   }
 
-  Future<void> aceitar({
+  /// Erro de uma decisão (aceitar ou recusar), mostrado acima da lista sem
+  /// escondê-la (003 contracts/telas-e-rotas.md).
+  String? erroAcao;
+
+  /// Pedido depois do aceite, com o valor acordado (003 FR-015).
+  Pedido? pedidoAceito;
+
+  /// Aceita a candidatura pela proposta ou pelo valor original (003 FR-008,
+  /// FR-010). Devolve a mensagem de sucesso, ou `null` com [erroAcao].
+  Future<String?> aceitar({
     required Pedido pedido,
     required Candidatura candidatura,
     required Conta contratante,
-  }) async {
+    bool pelaContraproposta = false,
+  }) => _decidir(() async {
+    await _service.aceitar(
+      pedido: pedido,
+      candidatura: candidatura,
+      contratante: contratante,
+      agoraUtc: DateTime.now().toUtc(),
+      fotoContratante: await _fotoPropria(),
+      pelaContraproposta: pelaContraproposta,
+    );
+    final valor = pelaContraproposta
+        ? candidatura.contraproposta!.valorCentavos
+        : pedido.valorCentavos;
+    final aceito = pedido.copyWith(
+      estado: EstadoPedido.emAndamento,
+      prestadorEscolhidoUid: candidatura.prestadorUid,
+      valorAcordadoCentavos: valor,
+    );
+    pedidoAceito = aceito;
+    await carregarContato(pedido: aceito, visualizador: contratante);
+    await _carregarFotoEscolhido(aceito, contratante);
+    candidaturas = [
+      for (final item in candidaturas)
+        if (item.pedidoId != candidatura.pedidoId)
+          item
+        else if (item.prestadorUid == candidatura.prestadorUid)
+          item.copyWith(
+            estado: EstadoCandidatura.aceita,
+            contraproposta: item.temContrapropostaEnviada
+                ? item.contraproposta!.comEstado(
+                    pelaContraproposta
+                        ? EstadoContraproposta.aceita
+                        : EstadoContraproposta.recusada,
+                  )
+                : null,
+          )
+        else if (item.estado == EstadoCandidatura.pendente)
+          _recusada(item)
+        else
+          item,
+    ];
+    return 'Prestador aceito por ${DataCivil.formatarValor(valor)}.';
+  });
+
+  /// Recusa só a proposta; a candidatura segue pendente (003 FR-009).
+  Future<String?> recusarContraproposta({
+    required Pedido pedido,
+    required Candidatura candidatura,
+    required Conta contratante,
+  }) => _decidir(() async {
+    await _service.recusarContraproposta(
+      pedido: pedido,
+      candidatura: candidatura,
+      contratante: contratante,
+      agoraUtc: DateTime.now().toUtc(),
+    );
+    _trocar(
+      candidatura,
+      (item) => item.copyWith(
+        contraproposta: item.contraproposta?.comEstado(
+          EstadoContraproposta.recusada,
+        ),
+      ),
+    );
+    return 'Proposta recusada. A candidatura segue pelo valor oferecido.';
+  });
+
+  /// Recusa o prestador; o pedido continua aberto (003 FR-011).
+  Future<String?> recusar({
+    required Pedido pedido,
+    required Candidatura candidatura,
+    required Conta contratante,
+  }) => _decidir(() async {
+    await _service.recusar(
+      pedido: pedido,
+      candidatura: candidatura,
+      contratante: contratante,
+      agoraUtc: DateTime.now().toUtc(),
+    );
+    _trocar(candidatura, _recusada);
+    return 'Prestador recusado.';
+  });
+
+  Candidatura _recusada(Candidatura item) => item.copyWith(
+    estado: EstadoCandidatura.recusada,
+    contraproposta: item.temContrapropostaEnviada
+        ? item.contraproposta!.comEstado(EstadoContraproposta.recusada)
+        : null,
+  );
+
+  void _trocar(Candidatura alvo, Candidatura Function(Candidatura) mudar) {
+    candidaturas = [
+      for (final item in candidaturas)
+        item.pedidoId == alvo.pedidoId && item.prestadorUid == alvo.prestadorUid
+            ? mudar(item)
+            : item,
+    ];
+  }
+
+  Future<String?> _decidir(Future<String> Function() acao) async {
+    if (executando) return null;
     executando = true;
-    erro = null;
+    erroAcao = null;
+    mensagem = null;
     notifyListeners();
     try {
-      await _service.aceitar(
-        pedido: pedido,
-        candidatura: candidatura,
-        contratante: contratante,
-        agoraUtc: DateTime.now().toUtc(),
-        fotoContratante: await _fotoPropria(),
-      );
-      final aceito = pedido.copyWith(
-        estado: EstadoPedido.emAndamento,
-        prestadorEscolhidoUid: candidatura.prestadorUid,
-      );
-      await carregarContato(pedido: aceito, visualizador: contratante);
-      await _carregarFotoEscolhido(aceito, contratante);
-      candidaturas = candidaturas
-          .map(
-            (item) => item.pedidoId != candidatura.pedidoId
-                ? item
-                : item.prestadorUid == candidatura.prestadorUid
-                ? item.copyWith(estado: EstadoCandidatura.aceita)
-                : item.copyWith(estado: EstadoCandidatura.recusada),
-          )
-          .toList();
-      mensagem = 'Candidatura aceita. O pedido está em andamento.';
+      return mensagem = await acao();
     } on CandidaturaPermissaoErro catch (falha) {
-      erro = falha.mensagem;
-    } catch (_) {
-      erro = 'Não foi possível aceitar. Atualize o pedido e tente novamente.';
+      erroAcao = falha.mensagem;
+    } catch (falha) {
+      registrarFalha('Falha ao decidir candidatura', falha);
+      erroAcao =
+          'Não foi possível concluir a ação. Verifique sua conexão e tente '
+          'novamente.';
     } finally {
       executando = false;
       notifyListeners();
     }
+    return null;
   }
 
   Future<void> _carregarFotoEscolhido(Pedido pedido, Conta contratante) async {

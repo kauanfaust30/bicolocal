@@ -61,10 +61,22 @@ class PedidoCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Text(
-              DataCivil.formatarValor(pedido.valorCentavos),
-              style: texto.headlineSmall?.copyWith(color: cores.primary),
-            ),
+            // 003 FR-015: com valor acordado diferente, os dois aparecem.
+            if (pedido.valorAcordadoCentavos case final acordado?
+                when acordado != pedido.valorCentavos) ...[
+              Text(
+                'Valor acordado: ${DataCivil.formatarValor(acordado)}',
+                style: texto.titleLarge?.copyWith(color: cores.primary),
+              ),
+              Text(
+                'Valor oferecido: '
+                '${DataCivil.formatarValor(pedido.valorCentavos)}',
+              ),
+            ] else
+              Text(
+                DataCivil.formatarValor(pedido.valorCentavos),
+                style: texto.headlineSmall?.copyWith(color: cores.primary),
+              ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,

@@ -13,6 +13,7 @@ import '../domain/pedido.dart';
 import '../domain/pedido_permissions.dart';
 import 'pedido_card.dart';
 import 'pedido_controller.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 class MeusPedidosPage extends StatefulWidget {
   const MeusPedidosPage({super.key});
@@ -40,7 +41,10 @@ class _MeusPedidosPageState extends State<MeusPedidosPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Meus pedidos')),
+    appBar: AppBar(
+      leading: const BotaoVoltar(),
+      title: const Text('Meus pedidos'),
+    ),
     body: Consumer2<PedidoController, ContaController>(
       builder: (context, controller, contaController, _) {
         final estado = controller.estadoGerenciaveis;
@@ -107,7 +111,7 @@ class _MeusPedidosPageState extends State<MeusPedidosPage> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: OutlinedButton.icon(
                       onPressed: () =>
-                          context.go('/pedidos/${pedido.id}/candidaturas'),
+                          context.push('/pedidos/${pedido.id}/candidaturas'),
                       icon: const Icon(Icons.people_outline),
                       label: const Text('Ver candidaturas'),
                     ),
@@ -120,7 +124,7 @@ class _MeusPedidosPageState extends State<MeusPedidosPage> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: OutlinedButton.icon(
                       onPressed: () =>
-                          context.go('/pedidos/${pedido.id}/concluir'),
+                          context.push('/pedidos/${pedido.id}/concluir'),
                       icon: const Icon(Icons.task_alt),
                       label: const Text('Concluir pedido'),
                     ),
@@ -128,7 +132,7 @@ class _MeusPedidosPageState extends State<MeusPedidosPage> {
                 if (podeGerenciar)
                   ElevatedButton.icon(
                     onPressed: () =>
-                        context.go('/pedidos/${pedido.id}/gerenciar'),
+                        context.push('/pedidos/${pedido.id}/gerenciar'),
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Gerenciar pedido'),
                   ),
@@ -292,7 +296,7 @@ class _AcaoAvaliarState extends State<_AcaoAvaliar> {
       );
     }
     return ElevatedButton.icon(
-      onPressed: () => context.go('/pedidos/${widget.pedido.id}/avaliar'),
+      onPressed: () => context.push('/pedidos/${widget.pedido.id}/avaliar'),
       icon: const Icon(Icons.star_outline),
       label: const Text('Avaliar'),
     );

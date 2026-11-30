@@ -130,6 +130,336 @@ void main() {
       },
     );
 
+    group('contraproposta no envio (003 US1)', () {
+      final agora = DateTime.utc(2026, 10, 27, 12);
+
+      test(
+        'com proposta grava valor original, título e proposta enviada',
+        () async {
+          final pedidos = FakePedidoRepository(pedidos: [_pedido()]);
+          final repository = FakeCandidaturaRepository(pedidos: pedidos);
+
+          await CandidaturaService(repository).candidatar(
+            pedido: _pedido(),
+            prestador: _prestador,
+            agoraUtc: agora,
+            contrapropostaCentavos: 15000,
+          );
+
+          final candidatura = repository.itens.single;
+          expect(candidatura.estado, EstadoCandidatura.pendente);
+          expect(candidatura.valorOriginalCentavos, 12000);
+          expect(candidatura.pedidoTitulo, 'Montagem');
+          expect(candidatura.contraproposta?.valorCentavos, 15000);
+          expect(
+            candidatura.contraproposta?.estado,
+            EstadoContraproposta.enviada,
+          );
+          expect(pedidos.pedidos.single.totalCandidaturas, 1);
+        },
+      );
+
+      test('sem proposta segue pelo valor original', () async {
+        final repository = FakeCandidaturaRepository();
+
+        await CandidaturaService(
+          repository,
+        ).candidatar(pedido: _pedido(), prestador: _prestador, agoraUtc: agora);
+
+        final candidatura = repository.itens.single;
+        expect(candidatura.contraproposta, isNull);
+        expect(candidatura.valorOriginalCentavos, 12000);
+      });
+
+      test('recusa proposta igual ao original, zero ou negativa', () async {
+        final repository = FakeCandidaturaRepository();
+        final service = CandidaturaService(repository);
+
+        for (final valor in [12000, 0, -100]) {
+          await expectLater(
+            service.candidatar(
+              pedido: _pedido(),
+              prestador: _prestador,
+              agoraUtc: agora,
+              contrapropostaCentavos: valor,
+            ),
+            throwsA(isA<ContrapropostaInvalidaErro>()),
+            reason: '$valor',
+          );
+        }
+        expect(repository.itens, isEmpty);
+      });
+
+      test('recusa proposta em pedido que não está aberto', () async {
+        final repository = FakeCandidaturaRepository();
+
+        await expectLater(
+          CandidaturaService(repository).candidatar(
+            pedido: _pedido().copyWith(estado: EstadoPedido.emAndamento),
+            prestador: _prestador,
+            agoraUtc: agora,
+            contrapropostaCentavos: 15000,
+          ),
+          throwsA(isA<CandidaturaPermissaoErro>()),
+        );
+        expect(repository.itens, isEmpty);
+      });
+
+      test('não há segunda candidatura para acrescentar proposta', () async {
+        final repository = FakeCandidaturaRepository();
+        final service = CandidaturaService(repository);
+        await service.candidatar(
+          pedido: _pedido(),
+          prestador: _prestador,
+          agoraUtc: agora,
+        );
+
+        await expectLater(
+          service.candidatar(
+            pedido: _pedido(),
+            prestador: _prestador,
+            agoraUtc: agora,
+            contrapropostaCentavos: 15000,
+          ),
+          throwsA(isA<CandidaturaDuplicadaErro>()),
+        );
+        expect(repository.itens.single.contraproposta, isNull);
+      });
+    });
+
+    group('decisão do contratante (003 US2)', () {
+      final agora = DateTime.utc(2026, 10, 27, 12);
+      late FakePedidoRepository pedidos;
+      late FakeCandidaturaRepository repository;
+      late CandidaturaService service;
+
+      Candidatura comProposta() => criarCandidaturaTeste(
+        pedidoId: 'pedido-1',
+        prestadorUid: _prestador.uid,
+        valorOriginalCentavos: 12000,
+        propostaCentavos: 15000,
+      );
+      Candidatura outra({int? proposta}) => criarCandidaturaTeste(
+        pedidoId: 'pedido-1',
+        prestadorUid: 'prestador-2',
+        valorOriginalCentavos: 12000,
+        propostaCentavos: proposta,
+      );
+
+      setUp(() {
+        pedidos = FakePedidoRepository(
+          pedidos: [_pedido().copyWith(totalCandidaturas: 2)],
+        );
+        repository = FakeCandidaturaRepository(
+          itens: [comProposta(), outra(proposta: 11000)],
+          pedidos: pedidos,
+        );
+        service = CandidaturaService(repository);
+      });
+
+      Candidatura daLista(String uid) =>
+          repository.itens.singleWhere((item) => item.prestadorUid == uid);
+
+      test('aceitar pela proposta: valor acordado é o proposto', () async {
+        await service.aceitar(
+          pedido: pedidos.pedidos.single,
+          candidatura: comProposta(),
+          contratante: _contratante,
+          agoraUtc: agora,
+          pelaContraproposta: true,
+        );
+
+        final pedido = pedidos.pedidos.single;
+        expect(pedido.estado, EstadoPedido.emAndamento);
+        expect(pedido.prestadorEscolhidoUid, _prestador.uid);
+        expect(pedido.valorAcordadoCentavos, 15000);
+        expect(pedido.valorCentavos, 12000);
+        expect(daLista(_prestador.uid).estado, EstadoCandidatura.aceita);
+        expect(
+          daLista(_prestador.uid).contraproposta?.estado,
+          EstadoContraproposta.aceita,
+        );
+        expect(daLista('prestador-2').estado, EstadoCandidatura.recusada);
+        expect(
+          daLista('prestador-2').contraproposta?.estado,
+          EstadoContraproposta.recusada,
+        );
+      });
+
+      test('aceitar pelo original: proposta enviada vira recusada', () async {
+        await service.aceitar(
+          pedido: pedidos.pedidos.single,
+          candidatura: comProposta(),
+          contratante: _contratante,
+          agoraUtc: agora,
+        );
+
+        expect(pedidos.pedidos.single.valorAcordadoCentavos, 12000);
+        expect(daLista(_prestador.uid).estado, EstadoCandidatura.aceita);
+        expect(
+          daLista(_prestador.uid).contraproposta?.estado,
+          EstadoContraproposta.recusada,
+        );
+      });
+
+      test('não aceita pela proposta recusada ou inexistente', () async {
+        for (final candidatura in [
+          comProposta().copyWith(
+            contraproposta: const Contraproposta(
+              valorCentavos: 15000,
+              estado: EstadoContraproposta.recusada,
+            ),
+          ),
+          outra(),
+        ]) {
+          await expectLater(
+            service.aceitar(
+              pedido: pedidos.pedidos.single,
+              candidatura: candidatura,
+              contratante: _contratante,
+              agoraUtc: agora,
+              pelaContraproposta: true,
+            ),
+            throwsA(isA<CandidaturaPermissaoErro>()),
+          );
+        }
+        expect(pedidos.pedidos.single.estado, EstadoPedido.aberto);
+      });
+
+      test('recusar proposta mantém a candidatura pendente', () async {
+        await service.recusarContraproposta(
+          pedido: pedidos.pedidos.single,
+          candidatura: comProposta(),
+          contratante: _contratante,
+          agoraUtc: agora,
+        );
+
+        expect(daLista(_prestador.uid).estado, EstadoCandidatura.pendente);
+        expect(
+          daLista(_prestador.uid).contraproposta?.estado,
+          EstadoContraproposta.recusada,
+        );
+        expect(pedidos.pedidos.single.estado, EstadoPedido.aberto);
+      });
+
+      test('recusar proposta exige proposta enviada', () async {
+        await expectLater(
+          service.recusarContraproposta(
+            pedido: pedidos.pedidos.single,
+            candidatura: outra(),
+            contratante: _contratante,
+            agoraUtc: agora,
+          ),
+          throwsA(isA<CandidaturaPermissaoErro>()),
+        );
+      });
+
+      test(
+        'recusar prestador recusa candidatura e proposta; pedido segue aberto',
+        () async {
+          await service.recusar(
+            pedido: pedidos.pedidos.single,
+            candidatura: comProposta(),
+            contratante: _contratante,
+            agoraUtc: agora,
+          );
+
+          expect(daLista(_prestador.uid).estado, EstadoCandidatura.recusada);
+          expect(
+            daLista(_prestador.uid).contraproposta?.estado,
+            EstadoContraproposta.recusada,
+          );
+          expect(pedidos.pedidos.single.estado, EstadoPedido.aberto);
+          expect(daLista('prestador-2').estado, EstadoCandidatura.pendente);
+        },
+      );
+
+      test(
+        'só o contratante autor, com pedido aberto e candidatura pendente',
+        () async {
+          const intruso = Conta(
+            uid: 'intruso',
+            email: 'intruso@example.com',
+            nome: 'Intruso',
+            cidade: 'São Paulo',
+            bairro: 'Centro',
+            perfil: Perfil.contratante,
+          );
+          final emAndamento = pedidos.pedidos.single.copyWith(
+            estado: EstadoPedido.emAndamento,
+          );
+          final recusada = comProposta().copyWith(
+            estado: EstadoCandidatura.recusada,
+          );
+          final casos = <(Pedido, Candidatura, Conta)>[
+            (pedidos.pedidos.single, comProposta(), intruso),
+            (pedidos.pedidos.single, comProposta(), _prestador),
+            (emAndamento, comProposta(), _contratante),
+            (pedidos.pedidos.single, recusada, _contratante),
+          ];
+          for (final (pedido, candidatura, conta) in casos) {
+            await expectLater(
+              service.recusarContraproposta(
+                pedido: pedido,
+                candidatura: candidatura,
+                contratante: conta,
+                agoraUtc: agora,
+              ),
+              throwsA(isA<CandidaturaPermissaoErro>()),
+            );
+            await expectLater(
+              service.recusar(
+                pedido: pedido,
+                candidatura: candidatura,
+                contratante: conta,
+                agoraUtc: agora,
+              ),
+              throwsA(isA<CandidaturaPermissaoErro>()),
+            );
+            await expectLater(
+              service.aceitar(
+                pedido: pedido,
+                candidatura: candidatura,
+                contratante: conta,
+                agoraUtc: agora,
+                pelaContraproposta: true,
+              ),
+              throwsA(isA<CandidaturaPermissaoErro>()),
+            );
+          }
+          expect(daLista(_prestador.uid).estado, EstadoCandidatura.pendente);
+          expect(
+            daLista(_prestador.uid).contraproposta?.estado,
+            EstadoContraproposta.enviada,
+          );
+        },
+      );
+
+      test(
+        'aceite simultâneo: o segundo recebe a mensagem de corrida',
+        () async {
+          repository.pedidoJaAceito = true;
+
+          await expectLater(
+            service.aceitar(
+              pedido: pedidos.pedidos.single,
+              candidatura: comProposta(),
+              contratante: _contratante,
+              agoraUtc: agora,
+            ),
+            throwsA(
+              isA<CandidaturaPermissaoErro>().having(
+                (erro) => erro.mensagem,
+                'mensagem',
+                'Este pedido já tem um prestador escolhido. Atualize a lista.',
+              ),
+            ),
+          );
+          expect(daLista(_prestador.uid).estado, EstadoCandidatura.pendente);
+        },
+      );
+    });
+
     group('cópias da foto (research D4)', () {
       test('candidatura envia a foto do prestador', () async {
         final repository = _CandidaturaRepositoryFalso();
@@ -202,6 +532,18 @@ void main() {
 }
 
 class _CandidaturaRepositoryFalso implements CandidaturaRepository {
+  @override
+  Future<void> recusarContraproposta({
+    required String pedidoId,
+    required String prestadorUid,
+  }) async {}
+
+  @override
+  Future<void> recusar({
+    required String pedidoId,
+    required String prestadorUid,
+  }) async {}
+
   final List<Candidatura> candidaturas = [];
   String? pedidoAceito;
   String? prestadorAceito;
@@ -243,6 +585,7 @@ class _CandidaturaRepositoryFalso implements CandidaturaRepository {
     required String emailContratante,
     required DateTime agoraUtc,
     FotoPerfil? fotoContratante,
+    bool pelaContraproposta = false,
   }) async {
     fotoAceite = fotoContratante;
     pedidoAceito = pedidoId;

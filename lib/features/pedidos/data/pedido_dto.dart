@@ -33,6 +33,8 @@ class PedidoDto {
       valorCentavos: data['valorCentavos'] as int? ?? 0,
       estado: estado,
       prestadorEscolhidoUid: data['prestadorEscolhidoUid'] as String?,
+      valorAcordadoCentavos: data['valorAcordadoCentavos'] as int?,
+      totalCandidaturas: data['totalCandidaturas'] as int? ?? 0,
     );
   }
 
@@ -64,6 +66,8 @@ class PedidoDto {
     'valorCentavos': pedido.valorCentavos,
     'estado': 'aberto',
     'prestadorEscolhidoUid': null,
+    'valorAcordadoCentavos': null,
+    'totalCandidaturas': 0,
     'criadoEm': FieldValue.serverTimestamp(),
     'atualizadoEm': FieldValue.serverTimestamp(),
   };

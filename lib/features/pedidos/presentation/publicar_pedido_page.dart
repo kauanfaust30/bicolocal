@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../conta/presentation/conta_controller.dart';
@@ -7,6 +6,7 @@ import '../domain/categoria.dart';
 import '../presentation/pedido_controller.dart';
 import 'categoria_visual.dart';
 import 'formulario_pedido_widgets.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 class PublicarPedidoPage extends StatefulWidget {
   const PublicarPedidoPage({super.key});
@@ -84,13 +84,16 @@ class _PublicarPedidoPageState extends State<PublicarPedidoPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Pedido publicado com sucesso.')),
       );
-      context.go('/inicio');
+      voltar(context);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Novo pedido')),
+    appBar: AppBar(
+      leading: const BotaoVoltar(),
+      title: const Text('Novo pedido'),
+    ),
     body: SafeArea(
       child: Consumer<PedidoController>(
         builder: (context, controller, _) => Column(

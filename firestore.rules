@@ -73,6 +73,41 @@ service cloud.firestore {
       return /databases/$(database)/documents/requests/$(requestId);
     }
 
+    // --- 003: contraproposta de valor ---
+
+    function applicationPath(requestId, uid) {
+      return /databases/$(database)/documents/requests/$(requestId)/applications/$(uid);
+    }
+
+    // Contraproposta no create: ausente, ou maior que zero, diferente do
+    // valor original e 'enviada' (FR-004).
+    function contrapropostaValida(d) {
+      return (d.contrapropostaCentavos == null && d.contrapropostaEstado == null)
+        || (d.contrapropostaCentavos is int
+          && d.contrapropostaCentavos > 0
+          && d.contrapropostaCentavos != d.valorOriginalCentavos
+          && d.contrapropostaEstado == 'enviada');
+    }
+
+    // Recusa da candidatura: a proposta 'enviada' vira 'recusada', e a que
+    // não estava enviada continua igual (FR-011).
+    function contrapropostaRecusadaSeEnviada() {
+      return (resource.data.get('contrapropostaEstado', null) == 'enviada'
+          && request.resource.data.contrapropostaEstado == 'recusada')
+        || (resource.data.get('contrapropostaEstado', null) != 'enviada'
+          && request.resource.data.get('contrapropostaEstado', null) == resource.data.get('contrapropostaEstado', null));
+    }
+
+    // Valor acordado no aceite: o da proposta aceita, ou o valor original
+    // (FR-008, FR-010, FR-013).
+    function valorAcordadoConfere(requestId, novo, antigo) {
+      let c = getAfter(applicationPath(requestId, novo.prestadorEscolhidoUid)).data;
+      return (c.get('contrapropostaEstado', null) == 'aceita'
+          && novo.valorAcordadoCentavos == c.contrapropostaCentavos)
+        || (c.get('contrapropostaEstado', null) != 'aceita'
+          && novo.valorAcordadoCentavos == antigo.valorCentavos);
+    }
+
     // --- 002: perfil com foto e avaliações ---
 
     function userPath(uid) {
@@ -267,10 +302,13 @@ service cloud.firestore {
           'contratanteUid', 'titulo', 'categoriaId', 'categoriaNome', 'descricao',
           'cidade', 'cidadeChave', 'local', 'dataDesejada', 'dataDesejadaDia',
           'validadeAte', 'validadeAteDia', 'valorCentavos', 'estado',
-          'prestadorEscolhidoUid', 'criadoEm', 'atualizadoEm'
+          'prestadorEscolhidoUid', 'criadoEm', 'atualizadoEm',
+          'valorAcordadoCentavos', 'totalCandidaturas'
         ])
         && request.resource.data.estado == 'aberto'
         && request.resource.data.prestadorEscolhidoUid == null
+        && request.resource.data.valorAcordadoCentavos == null
+        && request.resource.data.totalCandidaturas == 0
         && request.resource.data.titulo is string
         && request.resource.data.titulo.size() > 0
         && request.resource.data.categoriaId is string
@@ -305,6 +343,9 @@ service cloud.firestore {
             && request.resource.data.descricao.size() > 0
             && request.resource.data.valorCentavos is int
             && request.resource.data.valorCentavos > 0
+            // 003: o valor original trava a partir da primeira candidatura
+            // e depois do aceite (FR-021).
+            && (request.resource.data.valorCentavos == resource.data.valorCentavos || (resource.data.estado == 'aberto' && resource.data.get('totalCandidaturas', 0) == 0))
             && ((resource.data.estado == 'aberto'
                   && dateRangeValid(request.resource.data))
               || (resource.data.estado == 'em_andamento'
@@ -319,10 +360,23 @@ service cloud.firestore {
             && resource.data.prestadorEscolhidoUid == null
             && request.resource.data.prestadorEscolhidoUid is string
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'estado', 'prestadorEscolhidoUid', 'atualizadoEm'
+              'estado', 'prestadorEscolhidoUid', 'atualizadoEm', 'valorAcordadoCentavos'
             ])
             && request.resource.data.atualizadoEm == request.time
-            && getAfter(/databases/$(database)/documents/requests/$(requestId)/applications/$(request.resource.data.prestadorEscolhidoUid)).data.estado == 'aceita')
+            && getAfter(/databases/$(database)/documents/requests/$(requestId)/applications/$(request.resource.data.prestadorEscolhidoUid)).data.estado == 'aceita'
+            // 003: valor acordado gravado uma única vez, conferido com a
+            // candidatura escolhida. O valor original não muda.
+            && resource.data.get('valorAcordadoCentavos', null) == null
+            && request.resource.data.valorAcordadoCentavos is int
+            && valorAcordadoConfere(requestId, request.resource.data, resource.data))
+          // 003: o prestador soma 1 ao contador só junto com a criação da
+          // própria candidatura. O valor trava a partir dela (FR-021).
+          || (isProfile('prestador')
+            && isOpenAndValid(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalCandidaturas'])
+            && request.resource.data.totalCandidaturas == resource.data.get('totalCandidaturas', 0) + 1
+            && !exists(applicationPath(requestId, request.auth.uid))
+            && existsAfter(applicationPath(requestId, request.auth.uid)))
           // Concluir (FR-001): só o contratante, só de em andamento. Nenhum
           // ramo aceita pedido já concluído (FR-002).
           || (isContractor(resource.data.contratanteUid)
@@ -334,7 +388,10 @@ service cloud.firestore {
       allow delete: if false;
 
       match /applications/{providerUid} {
-        allow get, list: if signedIn()
+        allow get: if signedIn()
+          && (request.auth.uid == providerUid
+            || get(requestPath(requestId)).data.contratanteUid == request.auth.uid);
+        allow list: if signedIn()
           && (request.auth.uid == providerUid
             || get(requestPath(requestId)).data.contratanteUid == request.auth.uid);
         allow create: if signedIn()
@@ -342,23 +399,46 @@ service cloud.firestore {
           && isProfile('prestador')
           && isOpenAndValid(get(requestPath(requestId)).data)
           && request.resource.data.keys().hasOnly([
-            'prestadorUid', 'estado', 'criadaEm', 'atualizadaEm'
+            'prestadorUid', 'estado', 'criadaEm', 'atualizadaEm',
+            'valorOriginalCentavos', 'pedidoTitulo',
+            'contrapropostaCentavos', 'contrapropostaEstado'
+          ])
+          && request.resource.data.keys().hasAll([
+            'prestadorUid', 'estado', 'criadaEm', 'atualizadaEm',
+            'valorOriginalCentavos', 'pedidoTitulo',
+            'contrapropostaCentavos', 'contrapropostaEstado'
           ])
           && request.resource.data.prestadorUid == providerUid
           && request.resource.data.estado == 'pendente'
           && request.resource.data.criadaEm == request.time
-          && request.resource.data.atualizadaEm == request.time;
+          && request.resource.data.atualizadaEm == request.time
+          // 003: valor original e título copiados do pedido. A proposta só
+          // entra aqui, no create (FR-002, FR-004), com o contador +1 na
+          // mesma operação.
+          && request.resource.data.valorOriginalCentavos == get(requestPath(requestId)).data.valorCentavos
+          && request.resource.data.pedidoTitulo == get(requestPath(requestId)).data.titulo
+          && contrapropostaValida(request.resource.data)
+          && getAfter(requestPath(requestId)).data.totalCandidaturas == get(requestPath(requestId)).data.get('totalCandidaturas', 0) + 1;
+        // Só o contratante decide, com a candidatura pendente. Valor
+        // original, título e proposta nunca mudam depois do create (FR-003,
+        // FR-016).
         allow update: if signedIn()
           && get(requestPath(requestId)).data.contratanteUid == request.auth.uid
           && resource.data.estado == 'pendente'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'atualizadaEm'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'contrapropostaEstado', 'atualizadaEm'])
           && request.resource.data.atualizadaEm == request.time
-          && ((request.resource.data.estado == 'aceita'
-                && getAfter(requestPath(requestId)).data.estado == 'em_andamento'
-                && getAfter(requestPath(requestId)).data.prestadorEscolhidoUid == providerUid)
-            || (request.resource.data.estado == 'recusada'
-                && getAfter(requestPath(requestId)).data.estado == 'em_andamento'
-                && getAfter(requestPath(requestId)).data.prestadorEscolhidoUid != providerUid));
+          && (
+            // Aceite, pela proposta ou pelo valor original.
+            (request.resource.data.estado == 'aceita' && getAfter(requestPath(requestId)).data.estado == 'em_andamento' && getAfter(requestPath(requestId)).data.prestadorEscolhidoUid == providerUid
+              && (request.resource.data.get('contrapropostaEstado', null) == resource.data.get('contrapropostaEstado', null)
+                || (resource.data.get('contrapropostaEstado', null) == 'enviada' && request.resource.data.contrapropostaEstado in ['aceita', 'recusada'])))
+            // Recusada pelo aceite de outra candidatura (001 FR-022).
+            || (request.resource.data.estado == 'recusada' && getAfter(requestPath(requestId)).data.estado == 'em_andamento' && getAfter(requestPath(requestId)).data.prestadorEscolhidoUid != providerUid && contrapropostaRecusadaSeEnviada())
+            // Recusar o prestador com o pedido aberto (FR-011).
+            || (request.resource.data.estado == 'recusada' && isOpenAndValid(get(requestPath(requestId)).data) && getAfter(requestPath(requestId)).data.estado == 'aberto' && contrapropostaRecusadaSeEnviada())
+            // Recusar só a proposta; a candidatura segue pendente (FR-009).
+            || (request.resource.data.estado == 'pendente' && isOpenAndValid(get(requestPath(requestId)).data) && resource.data.get('contrapropostaEstado', null) == 'enviada' && request.resource.data.contrapropostaEstado == 'recusada')
+          );
         allow delete: if false;
 
         match /private/contact {

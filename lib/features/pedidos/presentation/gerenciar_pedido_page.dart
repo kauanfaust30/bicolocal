@@ -9,9 +9,11 @@ import '../../conta/presentation/conta_controller.dart';
 import '../domain/categoria.dart';
 import '../domain/pedido.dart';
 import '../domain/pedido_permissions.dart';
+import '../domain/pedido_validacao_erro.dart';
 import 'categoria_visual.dart';
 import 'formulario_pedido_widgets.dart';
 import 'pedido_controller.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 class GerenciarPedidoPage extends StatefulWidget {
   const GerenciarPedidoPage({super.key, required this.pedidoId});
@@ -35,7 +37,10 @@ class _GerenciarPedidoPageState extends State<GerenciarPedidoPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Gerenciar pedido')),
+    appBar: AppBar(
+      leading: const BotaoVoltar(),
+      title: const Text('Gerenciar pedido'),
+    ),
     body: FutureBuilder<Pedido?>(
       future: _pedido,
       builder: (context, snapshot) {
@@ -134,17 +139,30 @@ class _FormularioPedidoState extends State<_FormularioPedido> {
       original: widget.pedido,
       alterado: alterado,
     );
-    if (mounted && salvo) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Alterações salvas.')));
-    }
+    if (mounted && salvo) _concluirAcao('Alterações salvas.');
   }
 
   Future<void> _cancelar() async {
-    await context.read<PedidoController>().cancelarPedido(
+    final cancelado = await context.read<PedidoController>().cancelarPedido(
       editor: context.read<ContaController>().conta,
       pedido: widget.pedido,
     );
+    if (mounted && cancelado) _concluirAcao('Pedido cancelado.');
+  }
+
+  /// Ação concluída: avisa e volta à tela de origem, para o Voltar não
+  /// reabrir o formulário já enviado.
+  void _concluirAcao(String aviso) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(aviso)));
+    voltar(context, destino: '/meus-pedidos');
+  }
+
+  Future<void> _abrirConcluir() async {
+    final concluido = await context.push<bool>(
+      '/pedidos/${widget.pedido.id}/concluir',
+    );
+    // O pedido concluído não pode mais ser editado: Gerenciar também fecha.
+    if (mounted && concluido == true) voltar(context, destino: '/meus-pedidos');
   }
 
   @override
@@ -259,13 +277,17 @@ class _FormularioPedidoState extends State<_FormularioPedido> {
                       erro: erros['validadeAte'],
                       aoSelecionar: () => _selecionarData(validade: true),
                     ),
+                    // 003 FR-021: com candidatura, o valor fica travado.
                     _campo(
                       'Valor em reais',
                       _valor,
                       erro: erros['valorCentavos'],
                       icone: Icons.payments_outlined,
-                      ajuda: AjudaPedido.valor,
+                      ajuda: widget.pedido.valorTravado
+                          ? PedidoValidacaoErro.mensagemValorTravado
+                          : AjudaPedido.valor,
                       teclado: TextInputType.number,
+                      somenteLeitura: widget.pedido.valorTravado,
                     ),
                   ],
                 ),
@@ -278,8 +300,7 @@ class _FormularioPedidoState extends State<_FormularioPedido> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: OutlinedButton.icon(
-                      onPressed: () =>
-                          context.go('/pedidos/${widget.pedido.id}/concluir'),
+                      onPressed: _abrirConcluir,
                       icon: const Icon(Icons.task_alt),
                       label: const Text('Concluir pedido'),
                     ),
@@ -309,11 +330,6 @@ class _FormularioPedidoState extends State<_FormularioPedido> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                ),
-              if (controller.mensagem != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(controller.mensagem!),
                 ),
               ElevatedButton.icon(
                 onPressed: controller.publicando ? null : _salvar,
@@ -354,10 +370,12 @@ class _FormularioPedidoState extends State<_FormularioPedido> {
     String? ajuda,
     int maxLines = 1,
     TextInputType? teclado,
+    bool somenteLeitura = false,
   }) => TextFormField(
     controller: controller,
     maxLines: maxLines,
     keyboardType: teclado,
+    readOnly: somenteLeitura,
     decoration: InputDecoration(
       labelText: rotulo,
       prefixIcon: Icon(icone),

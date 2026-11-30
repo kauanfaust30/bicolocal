@@ -33,6 +33,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Candidatar-se'));
     await tester.pumpAndSettle();
+    // 003: o cartão abre a tela Candidatar-se; o envio acontece nela.
+    expect(candidaturas.enviadas, 0);
+    await tester.tap(find.text('Enviar candidatura'));
+    await tester.pumpAndSettle();
 
     expect(candidaturas.enviadas, 1);
     expect(find.text('Candidatura enviada.'), findsOneWidget);
@@ -57,7 +61,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ver candidaturas'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Aceitar candidatura'));
+    // 003: o botão diz o valor e pede confirmação.
+    await tester.tap(find.text('Aceitar por R\$ 120,00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Aceitar'));
     await tester.pumpAndSettle();
 
     expect(candidaturas.prestadorAceito, _prestador.uid);
@@ -268,6 +275,18 @@ void main() {
 }
 
 class _CandidaturaRepositoryFalso implements CandidaturaRepository {
+  @override
+  Future<void> recusarContraproposta({
+    required String pedidoId,
+    required String prestadorUid,
+  }) async {}
+
+  @override
+  Future<void> recusar({
+    required String pedidoId,
+    required String prestadorUid,
+  }) async {}
+
   final List<Candidatura> itens = [];
   int enviadas = 0;
   String? prestadorAceito;
@@ -304,6 +323,7 @@ class _CandidaturaRepositoryFalso implements CandidaturaRepository {
     required String emailContratante,
     required DateTime agoraUtc,
     FotoPerfil? fotoContratante,
+    bool pelaContraproposta = false,
   }) async {
     prestadorAceito = prestadorUid;
   }

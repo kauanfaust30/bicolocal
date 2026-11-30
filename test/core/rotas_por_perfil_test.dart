@@ -142,4 +142,30 @@ void main() {
 
     expect(find.text('Gerenciar pedido'), findsOneWidget);
   });
+
+  // 003: Candidatar-se é só do prestador.
+  testWidgets('contratante que abre candidatar-se volta para o início', (
+    tester,
+  ) async {
+    await abrir(
+      tester,
+      conta: contratante,
+      caminho: '/pedidos/pedido-1/candidatar',
+      pedidos: [pedidoAberto],
+    );
+
+    expect(find.text('Enviar candidatura'), findsNothing);
+    expect(find.text('Publicar pedido'), findsOneWidget);
+  });
+
+  testWidgets('prestador abre candidatar-se', (tester) async {
+    await abrir(
+      tester,
+      conta: prestador,
+      caminho: '/pedidos/pedido-1/candidatar',
+      pedidos: [pedidoAberto],
+    );
+
+    expect(find.text('Enviar candidatura'), findsOneWidget);
+  });
 }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../conta/presentation/conta_controller.dart';
 import 'escolher_foto.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 /// Contas sem foto chegam aqui antes de qualquer outra tela (FR-018). Quando
 /// a foto é enviada, o redirect do roteador leva ao início.
@@ -13,7 +14,7 @@ class AdicionarFotoPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Adicionar foto'),
-      automaticallyImplyLeading: false,
+      leading: const BotaoVoltar(),
       actions: [
         TextButton(
           onPressed: () => context.read<ContaController>().sair(),

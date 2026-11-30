@@ -6,6 +6,7 @@ import '../features/conta/presentation/cadastro_page.dart';
 import '../features/conta/presentation/conta_controller.dart';
 import '../features/conta/presentation/entrada_page.dart';
 import '../features/conta/presentation/inicio_page.dart';
+import '../features/candidaturas/presentation/candidatar_page.dart';
 import '../features/candidaturas/presentation/revisar_candidaturas_page.dart';
 import '../features/pedidos/presentation/concluir_pedido_page.dart';
 import '../features/pedidos/presentation/lista_pedidos_page.dart';
@@ -31,7 +32,10 @@ GoRouter criarRouter({
     // FR-018: conta sem foto (ou sem perfil público) só usa Adicionar foto.
     if (!conta.temFoto) return caminho == '/foto' ? null : '/foto';
     if (rotaPublica || caminho == '/' || caminho == '/foto') return '/inicio';
-    if (caminho == '/pedidos' && conta.perfil != Perfil.prestador) {
+    final somentePrestador =
+        caminho == '/pedidos' ||
+        state.fullPath == '/pedidos/:pedidoId/candidatar';
+    if (somentePrestador && conta.perfil != Perfil.prestador) {
       return '/inicio';
     }
     final somenteContratante =
@@ -73,6 +77,11 @@ GoRouter criarRouter({
       path: '/pedidos/:pedidoId/candidaturas',
       builder: (_, state) =>
           RevisarCandidaturasPage(pedidoId: state.pathParameters['pedidoId']!),
+    ),
+    GoRoute(
+      path: '/pedidos/:pedidoId/candidatar',
+      builder: (_, state) =>
+          CandidatarPage(pedidoId: state.pathParameters['pedidoId']!),
     ),
     GoRoute(
       path: '/pedidos/:pedidoId/gerenciar',

@@ -33,7 +33,10 @@ class _EntradaPageState extends State<EntradaPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Entrar')),
+    appBar: AppBar(
+      automaticallyImplyLeading: false,
+      title: const Text('Entrar'),
+    ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -79,7 +82,7 @@ class _EntradaPageState extends State<EntradaPage> {
                       child: const Text('Entrar'),
                     ),
                     TextButton(
-                      onPressed: () => context.go('/cadastro'),
+                      onPressed: () => context.push('/cadastro'),
                       child: const Text('Criar conta'),
                     ),
                   ],

@@ -11,6 +11,8 @@ class InicioPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      // Início é a base da pilha: sem Voltar.
+      automaticallyImplyLeading: false,
       title: const Text('BicoLocal'),
       actions: [
         Consumer<ContaController>(
@@ -158,7 +160,7 @@ class _OpcaoInicio extends StatelessWidget {
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => context.go(destino),
+          onTap: () => context.push(destino),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Row(

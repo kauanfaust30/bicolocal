@@ -7,6 +7,7 @@ import '../domain/pedido.dart';
 import '../domain/pedido_permissions.dart';
 import 'pedido_card.dart';
 import 'pedido_controller.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 /// Concluir pedido (FR-001, FR-002). Só o contratante chega aqui (router).
 class ConcluirPedidoPage extends StatefulWidget {
@@ -42,12 +43,17 @@ class _ConcluirPedidoPageState extends State<ConcluirPedidoPage> {
     }
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Pedido concluído.')));
-    context.go('/meus-pedidos');
+    // Volta à origem avisando que concluiu; Gerenciar, se for a origem,
+    // também se fecha (o formulário do pedido concluído não é mais válido).
+    voltar(context, destino: '/meus-pedidos', resultado: true);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Concluir pedido')),
+    appBar: AppBar(
+      leading: const BotaoVoltar(),
+      title: const Text('Concluir pedido'),
+    ),
     body: FutureBuilder<Pedido?>(
       future: _pedido,
       builder: (context, snapshot) {
@@ -96,7 +102,7 @@ class _ConcluirPedidoPageState extends State<ConcluirPedidoPage> {
             ),
             const SizedBox(height: 8),
             OutlinedButton(
-              onPressed: () => context.go('/meus-pedidos'),
+              onPressed: () => voltar(context, destino: '/meus-pedidos'),
               child: const Text('Voltar'),
             ),
           ],

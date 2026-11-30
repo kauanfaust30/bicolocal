@@ -13,6 +13,35 @@ Textos em português; datas dd/MM/aaaa; alvos de toque ≥ 48 dp; foto com rótu
 | `/pedidos/:pedidoId/concluir` | Concluir pedido | contratante | outro perfil → `/inicio` |
 | `/pedidos/:pedidoId/avaliar` | Avaliar | contratante ou prestador | quem não é parte → `/inicio` |
 
+## Navegação (2026-11-18)
+
+Vale para todas as telas do app, inclusive as da 001.
+
+- **Botão voltar**: toda tela, exceto Início (`/inicio`) e Entrar (`/entrar`), tem na barra do
+  topo (`AppBar.leading`) o widget único `BotaoVoltar` (`lib/core/widgets/botao_voltar.dart`), com
+  rótulo acessível "Voltar" e alvo de toque de pelo menos 48 dp. Ele volta para a tela anterior da
+  pilha (`context.pop()` quando `context.canPop()`); sem tela anterior, como numa rota aberta por
+  link, vai para o Início (`context.go('/inicio')`). Início e Entrar não mostram voltar.
+- **Cadastro** volta para Entrar: pela pilha quando veio de "Criar conta"; aberto por link, vai
+  para `/entrar`. "Já tenho uma conta" faz o mesmo.
+- **Avançar empilha**: a navegação para a frente entre telas usa `context.push` (Início → Meus
+  pedidos, Novo pedido, Pedidos por cidade, Meu perfil; Meus pedidos → Gerenciar, Candidaturas,
+  Concluir, Avaliar; Gerenciar → Concluir; Candidaturas → Perfil; Pedidos por cidade → Perfil do
+  contratante; Entrar → Cadastro).
+- **`context.go` só para**: entrar e sair da conta; redirects de sessão e de permissão (incluindo
+  as telas que mandam ao Início quem não pode abri-las); o redirect para a foto obrigatória
+  (`/foto`); e voltar ao Início como destino final ("Voltar ao início").
+- **Ação concluída volta à origem**: depois de publicar, editar, cancelar, concluir ou avaliar, a
+  tela avisa (SnackBar) e desempilha (`context.pop()`), para o voltar não reabrir o formulário já
+  enviado. Concluir a partir de Gerenciar fecha também Gerenciar (Concluir devolve `true` a quem a
+  abriu), porque o pedido concluído não pode mais ser editado. Aberta por link, a tela vai ao
+  destino natural (Início, ou Meus pedidos para concluir e avaliar). Trocar foto acontece dentro de
+  Meu perfil e não muda de tela.
+- **Fora da pilha**: telas de carregamento ficam dentro da própria rota, e redirects substituem a
+  rota em vez de empilhar; por isso, nenhum dos dois aparece no histórico do voltar.
+- **Adicionar foto** também tem voltar, mas, enquanto a conta não tiver foto, o redirect obrigatório
+  (FR-018) traz a pessoa de volta a `/foto`; para sair dessa tela sem foto, ela usa "Sair".
+
 ## Pontos de entrada
 
 - **Início**: cartão "Meu perfil" para os dois perfis.

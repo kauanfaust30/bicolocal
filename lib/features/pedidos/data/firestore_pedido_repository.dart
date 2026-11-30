@@ -5,6 +5,7 @@ import '../domain/data_civil.dart';
 import '../domain/pedido.dart';
 import '../domain/pedido_permissions.dart';
 import '../domain/pedido_repository.dart';
+import '../domain/pedido_validacao_erro.dart';
 import 'consulta_pedidos_abertos.dart';
 import 'pedido_dto.dart';
 
@@ -113,6 +114,11 @@ class FirestorePedidoRepository implements PedidoRepository {
         agoraUtc: agoraUtc,
       )) {
         throw const PedidoPermissaoErro();
+      }
+      // A primeira candidatura pode ter chegado durante a edição; a regra
+      // recusaria a mudança do valor (003 FR-021).
+      if (atual.valorTravado && pedido.valorCentavos != atual.valorCentavos) {
+        throw const PedidoValidacaoErro.valorTravado();
       }
       transacao.update(referencia, {
         'titulo': pedido.titulo,

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bicolocal/features/avaliacoes/domain/avaliacao.dart';
+import 'package:bicolocal/features/candidaturas/domain/candidatura.dart';
 import 'package:bicolocal/features/conta/domain/conta.dart';
 import 'package:bicolocal/features/conta/domain/perfil.dart';
 import 'package:bicolocal/features/pedidos/domain/pedido.dart';
@@ -84,6 +85,10 @@ Pedido criarPedidoTeste({
   DateTime? dataDesejada,
   DateTime? validadeAte,
   int valorCentavos = 12000,
+  EstadoPedido estado = EstadoPedido.aberto,
+  String? prestadorEscolhidoUid,
+  int? valorAcordadoCentavos,
+  int totalCandidaturas = 0,
 }) {
   return Pedido(
     id: id,
@@ -97,5 +102,30 @@ Pedido criarPedidoTeste({
     dataDesejada: dataDesejada ?? DateTime.utc(2026, 10, 27),
     validadeAte: validadeAte ?? DateTime.utc(2026, 10, 26),
     valorCentavos: valorCentavos,
+    estado: estado,
+    prestadorEscolhidoUid: prestadorEscolhidoUid,
+    valorAcordadoCentavos: valorAcordadoCentavos,
+    totalCandidaturas: totalCandidaturas,
   );
 }
+
+/// Candidatura de teste; `propostaCentavos` cria uma contraproposta no
+/// estado `estadoProposta` (003).
+Candidatura criarCandidaturaTeste({
+  String pedidoId = 'pedido-teste',
+  String prestadorUid = 'prestador-teste',
+  EstadoCandidatura estado = EstadoCandidatura.pendente,
+  int? valorOriginalCentavos = 12000,
+  String? pedidoTitulo = 'Montar uma estante',
+  int? propostaCentavos,
+  EstadoContraproposta estadoProposta = EstadoContraproposta.enviada,
+}) => Candidatura(
+  pedidoId: pedidoId,
+  prestadorUid: prestadorUid,
+  estado: estado,
+  valorOriginalCentavos: valorOriginalCentavos,
+  pedidoTitulo: pedidoTitulo,
+  contraproposta: propostaCentavos == null
+      ? null
+      : Contraproposta(valorCentavos: propostaCentavos, estado: estadoProposta),
+);

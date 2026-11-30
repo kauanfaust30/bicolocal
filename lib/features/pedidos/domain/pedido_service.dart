@@ -68,6 +68,10 @@ class PedidoService {
         )) {
       throw const PedidoPermissaoErro();
     }
+    if (original.valorTravado &&
+        alterado.valorCentavos != original.valorCentavos) {
+      throw const PedidoValidacaoErro.valorTravado();
+    }
     final erros = original.estado == EstadoPedido.aberto
         ? PedidoValidator.validar(
             titulo: alterado.titulo,

@@ -5,11 +5,13 @@ import 'package:bicolocal/features/conta/domain/conta_erro.dart';
 import 'package:bicolocal/features/conta/domain/conta_repository.dart';
 import 'package:bicolocal/features/conta/domain/perfil.dart';
 import 'package:bicolocal/features/candidaturas/domain/candidatura.dart';
+import 'package:bicolocal/features/candidaturas/domain/candidatura_error.dart';
 import 'package:bicolocal/features/candidaturas/domain/candidatura_repository.dart';
 import 'package:bicolocal/features/pedidos/domain/categoria.dart';
 import 'package:bicolocal/features/pedidos/domain/data_civil.dart';
 import 'package:bicolocal/features/pedidos/domain/pedido.dart';
 import 'package:bicolocal/features/pedidos/domain/pedido_repository.dart';
+import 'package:bicolocal/features/pedidos/domain/pedido_validacao_erro.dart';
 import 'package:bicolocal/features/avaliacoes/domain/avaliacao.dart';
 import 'package:bicolocal/features/avaliacoes/domain/avaliacao_erro.dart';
 import 'package:bicolocal/features/avaliacoes/domain/avaliacao_repository.dart';
@@ -259,8 +261,19 @@ class FakePedidoRepository implements PedidoRepository {
           )
           .toList();
 
+  /// Segura `buscar` até completar (estado de carregando).
+  Future<void>? atrasoBusca;
+
+  /// Quantas chamadas de `buscar` ainda falham.
+  int falhasBusca = 0;
+
   @override
   Future<Pedido?> buscar({required String pedidoId}) async {
+    if (atrasoBusca case final atraso?) await atraso;
+    if (falhasBusca > 0) {
+      falhasBusca -= 1;
+      throw Exception('Falha de teste ao buscar pedido');
+    }
     for (final pedido in pedidos) {
       if (pedido.id == pedidoId) return pedido;
     }
@@ -275,7 +288,16 @@ class FakePedidoRepository implements PedidoRepository {
   }) async {
     if (falharAtualizacao) throw Exception('Falha de teste');
     final index = pedidos.indexWhere((item) => item.id == pedido.id);
-    if (index >= 0) pedidos[index] = pedido;
+    if (index < 0) return;
+    // Como a transação real: valor travado no servidor (003 FR-021).
+    final atual = pedidos[index];
+    if (atual.valorTravado && pedido.valorCentavos != atual.valorCentavos) {
+      throw const PedidoValidacaoErro.valorTravado();
+    }
+    pedidos[index] = pedido.copyWith(
+      totalCandidaturas: atual.totalCandidaturas,
+      valorAcordadoCentavos: atual.valorAcordadoCentavos,
+    );
   }
 
   @override
@@ -309,10 +331,25 @@ class FakePedidoRepository implements PedidoRepository {
 }
 
 class FakeCandidaturaRepository implements CandidaturaRepository {
-  FakeCandidaturaRepository({List<Candidatura> itens = const []})
+  FakeCandidaturaRepository({List<Candidatura> itens = const [], this.pedidos})
     : itens = itens.toList();
 
   final List<Candidatura> itens;
+
+  /// Quando informado, reflete no pedido o contador de candidaturas e o
+  /// aceite, como a transação real (003 research D3, D4).
+  final FakePedidoRepository? pedidos;
+
+  /// Quando verdadeiro, `candidatar` falha sem gravar nada.
+  bool falharEnvio = false;
+
+  void _atualizarPedido(String pedidoId, Pedido Function(Pedido) mudar) {
+    final lista = pedidos?.pedidos;
+    if (lista == null) return;
+    final index = lista.indexWhere((item) => item.id == pedidoId);
+    if (index >= 0) lista[index] = mudar(lista[index]);
+  }
+
   final Map<String, String> emailsPrestadores = {};
   final Map<String, String> emailsContratantes = {};
   int candidaturasCriadas = 0;
@@ -338,8 +375,14 @@ class FakeCandidaturaRepository implements CandidaturaRepository {
   }
 
   @override
-  Future<List<Candidatura>> listar({required String pedidoId}) async =>
-      itens.where((item) => item.pedidoId == pedidoId).toList();
+  Future<List<Candidatura>> listar({required String pedidoId}) async {
+    if (atrasoListar case final atraso?) await atraso;
+    if (falhasListar > 0) {
+      falhasListar -= 1;
+      throw Exception('Falha de teste ao listar candidaturas');
+    }
+    return itens.where((item) => item.pedidoId == pedidoId).toList();
+  }
 
   @override
   Future<void> candidatar(
@@ -347,12 +390,27 @@ class FakeCandidaturaRepository implements CandidaturaRepository {
     required String emailPrestador,
     FotoPerfil? foto,
   }) async {
+    if (falharEnvio) throw Exception('Falha de teste ao candidatar');
     candidaturasCriadas++;
     itens.add(candidatura);
+    _atualizarPedido(
+      candidatura.pedidoId,
+      (pedido) =>
+          pedido.copyWith(totalCandidaturas: pedido.totalCandidaturas + 1),
+    );
     final chave = '${candidatura.pedidoId}:${candidatura.prestadorUid}';
     emailsPrestadores[chave] = emailPrestador;
     if (foto != null) copiasFotoPrestador[chave] = foto;
   }
+
+  /// Simula outro aceite que chegou antes (003 research D5).
+  bool pedidoJaAceito = false;
+
+  /// Quantas chamadas de `listar` ainda falham.
+  int falhasListar = 0;
+
+  /// Segura `listar` até completar (estado de carregando).
+  Future<void>? atrasoListar;
 
   @override
   Future<void> aceitar({
@@ -361,21 +419,89 @@ class FakeCandidaturaRepository implements CandidaturaRepository {
     required String emailContratante,
     required DateTime agoraUtc,
     FotoPerfil? fotoContratante,
+    bool pelaContraproposta = false,
   }) async {
+    if (pedidoJaAceito) {
+      throw const CandidaturaPermissaoErro(mensagemCorrida);
+    }
     emailsContratantes[pedidoId] = emailContratante;
     if (fotoContratante != null) {
       copiasFotoContratante[pedidoId] = fotoContratante;
     }
+    int? valorProposta;
     for (var index = 0; index < itens.length; index++) {
-      if (itens[index].pedidoId == pedidoId) {
-        itens[index] = itens[index].copyWith(
-          estado: itens[index].prestadorUid == prestadorUid
-              ? EstadoCandidatura.aceita
-              : EstadoCandidatura.recusada,
-        );
+      final item = itens[index];
+      if (item.pedidoId != pedidoId) continue;
+      final escolhida = item.prestadorUid == prestadorUid;
+      if (escolhida && pelaContraproposta) {
+        valorProposta = item.contraproposta?.valorCentavos;
       }
+      final proposta = item.contraproposta;
+      itens[index] = item.copyWith(
+        estado: escolhida
+            ? EstadoCandidatura.aceita
+            : item.estado == EstadoCandidatura.pendente
+            ? EstadoCandidatura.recusada
+            : item.estado,
+        contraproposta:
+            proposta != null && proposta.estado == EstadoContraproposta.enviada
+            ? proposta.comEstado(
+                escolhida && pelaContraproposta
+                    ? EstadoContraproposta.aceita
+                    : EstadoContraproposta.recusada,
+              )
+            : proposta,
+      );
     }
+    _atualizarPedido(
+      pedidoId,
+      (pedido) => pedido.copyWith(
+        estado: EstadoPedido.emAndamento,
+        prestadorEscolhidoUid: prestadorUid,
+        valorAcordadoCentavos: valorProposta ?? pedido.valorCentavos,
+      ),
+    );
   }
+
+  void _mudar(
+    String pedidoId,
+    String prestadorUid,
+    Candidatura Function(Candidatura) mudar,
+  ) {
+    final index = itens.indexWhere(
+      (item) => item.pedidoId == pedidoId && item.prestadorUid == prestadorUid,
+    );
+    if (index >= 0) itens[index] = mudar(itens[index]);
+  }
+
+  @override
+  Future<void> recusarContraproposta({
+    required String pedidoId,
+    required String prestadorUid,
+  }) async => _mudar(
+    pedidoId,
+    prestadorUid,
+    (item) => item.copyWith(
+      contraproposta: item.contraproposta?.comEstado(
+        EstadoContraproposta.recusada,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> recusar({
+    required String pedidoId,
+    required String prestadorUid,
+  }) async => _mudar(
+    pedidoId,
+    prestadorUid,
+    (item) => item.copyWith(
+      estado: EstadoCandidatura.recusada,
+      contraproposta: item.temContrapropostaEnviada
+          ? item.contraproposta?.comEstado(EstadoContraproposta.recusada)
+          : item.contraproposta,
+    ),
+  );
 
   @override
   Future<String?> carregarEmailPrestador({

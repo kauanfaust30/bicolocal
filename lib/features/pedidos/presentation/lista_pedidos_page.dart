@@ -11,6 +11,7 @@ import '../domain/pedido.dart';
 import 'categoria_visual.dart';
 import 'pedido_card.dart';
 import 'pedido_controller.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 class ListaPedidosPage extends StatefulWidget {
   const ListaPedidosPage({super.key});
@@ -57,11 +58,7 @@ class _ListaPedidosPageState extends State<ListaPedidosPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Pedidos por cidade'),
-      leading: IconButton(
-        tooltip: 'Voltar ao início',
-        onPressed: () => context.go('/inicio'),
-        icon: const Icon(Icons.arrow_back),
-      ),
+      leading: const BotaoVoltar(),
     ),
     body: Consumer2<PedidoController, ContaController>(
       builder: (context, pedidos, contaController, _) {
@@ -247,19 +244,6 @@ class _PedidoAberto extends StatelessWidget {
       pedido: pedido,
       detalhes: true,
       acoes: [
-        if (candidatura.mensagem != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(candidatura.mensagem!),
-          )
-        else if (candidatura.erro != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              candidatura.erro!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
         // Perfil do contratante a partir do pedido (FR-014).
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -271,13 +255,9 @@ class _PedidoAberto extends StatelessWidget {
             label: const Text('Ver contratante'),
           ),
         ),
+        // 003: a candidatura, com proposta opcional, é feita na tela própria.
         ElevatedButton(
-          onPressed: candidatura.executando
-              ? null
-              : () => candidatura.candidatar(
-                  pedido: pedido,
-                  prestador: prestador,
-                ),
+          onPressed: () => context.push('/pedidos/${pedido.id}/candidatar'),
           child: const Text('Candidatar-se'),
         ),
       ],

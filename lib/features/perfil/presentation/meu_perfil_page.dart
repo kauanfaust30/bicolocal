@@ -9,6 +9,7 @@ import 'escolher_foto.dart';
 import 'foto_propria_controller.dart';
 import 'perfil_controller.dart';
 import 'reputacao_perfil.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 /// Meu perfil: foto própria com "Trocar foto" (FR-019), nome, cidade, tipo,
 /// reputação e avaliações recentes (FR-009, FR-012). Sem bairro nem e-mail.
@@ -36,7 +37,10 @@ class MeuPerfilPage extends StatelessWidget {
       ),
     ],
     child: Scaffold(
-      appBar: AppBar(title: const Text('Meu perfil')),
+      appBar: AppBar(
+        leading: const BotaoVoltar(),
+        title: const Text('Meu perfil'),
+      ),
       body: const SafeArea(child: _Conteudo()),
     ),
   );

@@ -1,6 +1,7 @@
 import 'package:bicolocal/features/pedidos/domain/pedido.dart';
 import 'package:bicolocal/features/pedidos/domain/pedido_permissions.dart';
 import 'package:bicolocal/features/pedidos/domain/pedido_service.dart';
+import 'package:bicolocal/features/pedidos/domain/pedido_validacao_erro.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/builders/test_data.dart';
@@ -61,5 +62,75 @@ void main() {
     );
 
     expect(repository.pedidos.single.estado, EstadoPedido.cancelado);
+  });
+
+  group('valor travado a partir da primeira candidatura (003 FR-021)', () {
+    final aberto = criarPedidoTeste(
+      id: 'pedido-2',
+      contratanteUid: 'contratante-1',
+      dataDesejada: DateTime.utc(2099, 1, 3),
+      validadeAte: DateTime.utc(2099, 1, 2),
+      valorCentavos: 10000,
+    );
+
+    test('com candidatura, recusa mudar o valor com erro no campo', () async {
+      final travado = aberto.copyWith(totalCandidaturas: 1);
+      repository.pedidos.add(travado);
+
+      await expectLater(
+        service.atualizar(
+          original: travado,
+          alterado: travado.copyWith(valorCentavos: 9000),
+          editorUid: 'contratante-1',
+          agoraUtc: agora,
+        ),
+        throwsA(
+          isA<PedidoValidacaoErro>().having(
+            (erro) => erro.campos['valorCentavos'],
+            'erro do valor',
+            'O valor não pode mais ser mudado porque o pedido já recebeu '
+                'candidaturas.',
+          ),
+        ),
+      );
+      expect(repository.pedidos.last.valorCentavos, 10000);
+    });
+
+    test('com candidatura, os outros campos continuam editáveis', () async {
+      final travado = aberto.copyWith(totalCandidaturas: 1);
+      repository.pedidos.add(travado);
+
+      await service.atualizar(
+        original: travado,
+        alterado: travado.copyWith(titulo: 'Outro título'),
+        editorUid: 'contratante-1',
+        agoraUtc: agora,
+      );
+      expect(repository.pedidos.last.titulo, 'Outro título');
+    });
+
+    test('em andamento, o valor também não muda', () async {
+      await expectLater(
+        service.atualizar(
+          original: emAndamento,
+          alterado: emAndamento.copyWith(valorCentavos: 9000),
+          editorUid: 'contratante-1',
+          agoraUtc: agora,
+        ),
+        throwsA(isA<PedidoValidacaoErro>()),
+      );
+    });
+
+    test('aberto e sem candidatura, o valor é editável', () async {
+      repository.pedidos.add(aberto);
+
+      await service.atualizar(
+        original: aberto,
+        alterado: aberto.copyWith(valorCentavos: 9000),
+        editorUid: 'contratante-1',
+        agoraUtc: agora,
+      );
+      expect(repository.pedidos.last.valorCentavos, 9000);
+    });
   });
 }

@@ -1,6 +1,7 @@
 import 'package:bicolocal/core/app.dart';
 import 'package:bicolocal/features/candidaturas/domain/candidatura.dart';
 import 'package:bicolocal/features/conta/domain/perfil.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/builders/test_data.dart';
@@ -84,7 +85,10 @@ void main() {
   testWidgets('após aceitar, só o escolhido mostra a foto', (tester) async {
     await abrir(tester);
 
-    await tester.tap(find.text('Aceitar candidatura').first);
+    // 003: o botão diz o valor e pede confirmação.
+    await tester.tap(find.text('Aceitar por R\$ 120,00').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Aceitar'));
     await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('Foto de Bruno Lima'), findsOneWidget);

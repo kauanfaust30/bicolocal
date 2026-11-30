@@ -10,6 +10,7 @@ import '../../pedidos/presentation/pedido_controller.dart';
 import '../domain/perfil_repository.dart';
 import 'perfil_controller.dart';
 import 'reputacao_perfil.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 /// Perfil de outra pessoa, aberto a partir de um pedido (FR-013 a FR-015).
 /// Sem "Trocar foto"; a foto só aparece quando o FR-020 permite.
@@ -45,7 +46,7 @@ class _PerfilPessoaPageState extends State<PerfilPessoaPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Perfil')),
+    appBar: AppBar(leading: const BotaoVoltar(), title: const Text('Perfil')),
     body: FutureBuilder<Pedido?>(
       future: _pedido,
       builder: (context, snapshot) {

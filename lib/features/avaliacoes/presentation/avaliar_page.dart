@@ -11,6 +11,7 @@ import '../../pedidos/domain/pedido_permissions.dart';
 import '../../pedidos/presentation/pedido_controller.dart';
 import '../domain/avaliacao_validator.dart';
 import 'avaliacao_controller.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 /// Avaliar a outra parte de um pedido concluído (FR-003 a FR-007). Quem não
 /// é parte, ou pedido não concluído, vai para o início.
@@ -36,7 +37,7 @@ class _AvaliarPageState extends State<AvaliarPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Avaliar')),
+    appBar: AppBar(leading: const BotaoVoltar(), title: const Text('Avaliar')),
     body: FutureBuilder<Pedido?>(
       future: _pedido,
       builder: (context, snapshot) {
@@ -109,7 +110,9 @@ class _FormularioAvaliacaoState extends State<_FormularioAvaliacao> {
       nota: _nota,
       comentario: _comentario.text,
     );
-    if (enviada && mounted) context.go('/meus-pedidos');
+    if (enviada && mounted) {
+      voltar(context, destino: '/meus-pedidos', resultado: true);
+    }
   }
 
   @override
@@ -129,7 +132,7 @@ class _FormularioAvaliacaoState extends State<_FormularioAvaliacao> {
           const Text('Você já avaliou'),
           const SizedBox(height: 16),
           OutlinedButton(
-            onPressed: () => context.go('/meus-pedidos'),
+            onPressed: () => voltar(context, destino: '/meus-pedidos'),
             child: const Text('Voltar'),
           ),
         ] else ...[

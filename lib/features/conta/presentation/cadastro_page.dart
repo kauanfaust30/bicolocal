@@ -7,6 +7,7 @@ import '../../perfil/domain/foto_perfil.dart';
 import '../../perfil/presentation/escolher_foto.dart';
 import '../domain/perfil.dart';
 import 'conta_controller.dart';
+import '../../../core/widgets/botao_voltar.dart';
 
 class CadastroPage extends StatefulWidget {
   const CadastroPage({super.key});
@@ -52,7 +53,10 @@ class _CadastroPageState extends State<CadastroPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Cadastro')),
+    appBar: AppBar(
+      leading: const BotaoVoltar(destino: '/entrar'),
+      title: const Text('Cadastro'),
+    ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -160,7 +164,7 @@ class _CadastroPageState extends State<CadastroPage> {
                 ),
                 const SizedBox(height: 8),
                 TextButton(
-                  onPressed: () => context.go('/entrar'),
+                  onPressed: () => voltar(context, destino: '/entrar'),
                   child: const Text('Já tenho uma conta'),
                 ),
               ],
